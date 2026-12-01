@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
-import { next } from "@vercel/functions";
-import access from "./server/vercel-runtime/vercel-access.cjs";
 
-export const config = { runtime: "nodejs", matcher: ["/", "/index.html", "/activar"] };
+export const config = { runtime: "nodejs", matcher: ["/activar"] };
 
 const activate = `(async () => {
   const token = new URLSearchParams(location.hash.slice(1)).get("acceso");
@@ -35,9 +33,7 @@ const page = `<!doctype html>
 <script>${activate}</script>
 </html>`;
 
-export default function middleware(request) {
-  const activationPage = new URL(request.url).pathname === "/activar";
-  if (!activationPage && access.checkWebAccess(request.headers.get("Cookie")) === 200) return next();
+export default function middleware() {
   return new Response(page, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

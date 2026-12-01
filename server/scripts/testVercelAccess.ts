@@ -20,6 +20,10 @@ try {
   assert.equal(anonymous.status, 403);
 
   const sessionUrl = url + "/api/lumostudy?__lumoRoute=web-session";
+  const guestSession = await fetch(sessionUrl);
+  assert.equal(guestSession.status, 200);
+  assert.deepEqual(await guestSession.json(), { authenticated: false });
+
   const token = createHmac("sha256", testSecret).update("lumostudy:owner-link:v1").digest("base64url");
   const denied = await fetch(sessionUrl, {
     method: "POST",
@@ -39,6 +43,9 @@ try {
 
   const savedSession = cookie.split(";")[0];
   assert.equal((await fetch(health, { headers: { Cookie: savedSession } })).status, 200);
+  const ownerSession = await fetch(sessionUrl, { headers: { Cookie: savedSession } });
+  assert.equal(ownerSession.status, 200);
+  assert.deepEqual(await ownerSession.json(), { authenticated: true });
   assert.equal((await fetch(health, { headers: { Cookie: savedSession + "x" } })).status, 403);
   assert.equal((await fetch(health, { headers: { Authorization: "Basic " + Buffer.from("ivan:" + testSecret).toString("base64") } })).status, 403);
   console.log("Acceso web: visitante, enlace privado, sesión y rechazo de la contraseña anterior verificados.");

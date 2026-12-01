@@ -16,8 +16,14 @@ export default function handler(request: IncomingMessage, response: ServerRespon
   if (url.pathname === "/api/lumostudy" && route) url.pathname = "/api/" + route;
 
   if (url.pathname === "/api/web-session") {
+    if (request.method === "GET") {
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(JSON.stringify({ authenticated: checkWebAccess(request.headers.cookie) === 200 }));
+      return;
+    }
+
     if (request.method !== "POST") {
-      response.setHeader("Allow", "POST");
+      response.setHeader("Allow", "GET, POST");
       response.statusCode = 405;
       response.end();
       return;

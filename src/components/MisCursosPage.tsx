@@ -7,6 +7,7 @@ import { BookOpen, Plus, Loader2, X } from 'lucide-react';
 import { AI_MODEL_LABEL } from '../config/aiProviderConfig';
 
 interface MisCursosPageProps {
+  publicView?: boolean;
   courses: Course[];
   selectedCourseId: string | null;
   hierarchy: any;
@@ -33,6 +34,7 @@ interface MisCursosPageProps {
 }
 
 export const MisCursosPage: React.FC<MisCursosPageProps> = ({
+  publicView = false,
   courses,
   selectedCourseId,
   hierarchy,
@@ -105,6 +107,17 @@ export const MisCursosPage: React.FC<MisCursosPageProps> = ({
 
     return null;
   }, [selectedCourseId, hierarchy, selectedLessonId]);
+
+  if (publicView) {
+    return (
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+        <h2 className="text-xl font-bold text-slate-900">Datos</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Esta es la vista pública de LumoStudy. Los cursos y el uso de la IA están disponibles en tu sesión.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-6">

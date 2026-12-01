@@ -82,7 +82,7 @@ const selectAutoLessonForCourse = (courseId: string, hierarchyData: any) => {
   return foundLesson;
 };
 
-export default function App() {
+export default function App({ publicView = false }: { publicView?: boolean }) {
   const [documents, setDocuments] = useState<ProcessedDocument[]>([]);
   const [activeDoc, setActiveDoc] = useState<ProcessedDocument | null>(null);
   const [currentMode, setCurrentMode] = useState<StudyMode>('guide');
@@ -172,7 +172,7 @@ export default function App() {
     }
   };
 
-  const aiConfigured = useAiProviderConfig();
+  const aiConfigured = useAiProviderConfig(!publicView);
 
   const {
     studyPackageState,
@@ -236,13 +236,14 @@ export default function App() {
   }, [selectedCourseId]);
 
   useEffect(() => {
+    if (publicView) return;
     fetchCourses().then((fetchedCourses) => {
       setCourses(fetchedCourses);
       if (fetchedCourses.length === 1 && !selectedCourseId) {
         handleSelectCourse(fetchedCourses[0].id);
       }
     }).catch(err => reportAppError(err, 'No se pudieron cargar tus cursos.'));
-  }, []);
+  }, [publicView]);
 
   const handleSelectCourse = async (courseId: string) => {
     setSelectedCourseId(courseId);
@@ -834,6 +835,7 @@ export default function App() {
 
         {page === 'courses' ? (
           <MisCursosPage
+            publicView={publicView}
             courses={courses}
             selectedCourseId={selectedCourseId}
             hierarchy={hierarchy}
