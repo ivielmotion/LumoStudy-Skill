@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createLumoStudyApp } from "../server/http/lumoStudyApp";
-import { checkWebAccess, webAccessChallenge } from "../server/http/vercelAccess";
+import { createLumoStudyApp } from "./lumoStudyApp";
+import { checkWebAccess, webAccessChallenge } from "./vercelAccess";
 
 const app = createLumoStudyApp();
 

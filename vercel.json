@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "installCommand": "npm ci",
   "buildCommand": "npx vite build",
   "outputDirectory": "dist",
   "rewrites": [
@@ -10,10 +11,10 @@
     }
   ],
   "functions": {
-    "api/lumostudy.ts": {
+    "api/lumostudy.js": {
       "maxDuration": 300
     },
-    "api/material-queue.ts": {
+    "api/material-queue.js": {
       "maxDuration": 300,
       "experimentalTriggers": [
         {

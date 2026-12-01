@@ -38,7 +38,8 @@
     "test-arcade-mode-coverage": "tsx server/scripts/testArcadeModeCoverage.ts",
     "test-persistence-selection": "tsx server/scripts/testRuntimePersistenceSelection.ts",
     "test-persistence-boundary": "tsx server/scripts/testPersistenceBoundary.ts",
-    "test-persistence-resilience": "tsx server/scripts/testPersistenceResilience.ts"
+    "test-persistence-resilience": "tsx server/scripts/testPersistenceResilience.ts",
+    "postinstall": "node scripts/build-vercel-runtime.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

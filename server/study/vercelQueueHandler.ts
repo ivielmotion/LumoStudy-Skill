@@ -1,7 +1,7 @@
 import { handleCallback } from "@vercel/queue";
-import { getMaterialJobStatus } from "../server/persistence/lessonMaterialJobRepository";
-import { runNextMaterialJob } from "../server/study/lessonMaterialWorker";
-import type { MaterialQueueMessage } from "../server/study/materialQueueDelivery";
+import { getMaterialJobStatus } from "../persistence/lessonMaterialJobRepository";
+import { runNextMaterialJob } from "./lessonMaterialWorker";
+import type { MaterialQueueMessage } from "./materialQueueDelivery";
 
 function isPending(status: Awaited<ReturnType<typeof getMaterialJobStatus>>) {
   return status?.state === "queued" || status?.state === "running";

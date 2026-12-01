@@ -9,8 +9,8 @@ process.env.LUMOSTUDY_PERSISTENCE_MODE = "supabase";
 process.env.SUPABASE_URL = "http://127.0.0.1:1";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "unit-test-key";
 
-const { default: handler } = await import("../../api/lumostudy");
-const { default: middleware } = await import("../../middleware");
+const { default: handler } = await import("../../api/lumostudy.js");
+const { default: middleware } = await import("../../middleware.js");
 const auth = "Basic " + Buffer.from("ivan:" + password).toString("base64");
 const server = createServer(handler);
 try {
