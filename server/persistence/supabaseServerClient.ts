@@ -11,6 +11,7 @@ export function createSupabaseServerClient(): SupabaseClient {
     );
   }
 
+  const originKey = process.env.SUPABASE_ORIGIN_KEY;
   return createClient(supabaseUrl, supabaseServiceKey, {
     auth: {
       persistSession: false,
@@ -18,7 +19,8 @@ export function createSupabaseServerClient(): SupabaseClient {
       detectSessionInUrl: false
     },
     global: {
-      fetch: createSupabaseReadResilientFetch()
+      fetch: createSupabaseReadResilientFetch(),
+      headers: originKey ? { "X-LumoStudy-Origin": originKey } : undefined
     }
   });
 }

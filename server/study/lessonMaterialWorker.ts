@@ -11,9 +11,10 @@ const intervalMs = 5_000;
 const heartbeatMs = 25_000;
 const maxAutomaticRetries = 2;
 
-async function processJob(job: MaterialJob, token: string) {
+async function processJob(job: MaterialJob, token: string, invocationBudgetMs?: number) {
   const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20 * 60_000)]);
+  const deadline = AbortSignal.timeout(invocationBudgetMs ?? 20 * 60_000);
+  const signal = AbortSignal.any([controller.signal, deadline]);
   const update = (values: Parameters<typeof updateClaimedMaterialJob>[2]) =>
     updateClaimedMaterialJob(job.material_id, token, values);
 
@@ -64,6 +65,10 @@ async function processJob(job: MaterialJob, token: string) {
     if (controller.signal.aborted) return; // Another worker can recover after the lease expires.
     const cause = error instanceof LessonMaterialProcessingError ? error.cause : error;
     const stage = error instanceof LessonMaterialProcessingError ? error.stage : "request";
+    if (invocationBudgetMs && deadline.aborted) {
+      await update({ state: "queued", stage });
+      return;
+    }
     const status = cause instanceof AIProviderRequestError ? cause.status : undefined;
     const temporary = (cause instanceof Error && (cause.name === "TimeoutError" ||
       (cause instanceof TypeError && cause.message === "fetch failed"))) ||
@@ -79,13 +84,13 @@ async function processJob(job: MaterialJob, token: string) {
 
 let active = false;
 
-export async function runNextMaterialJob() {
+export async function runNextMaterialJob(invocationBudgetMs?: number) {
   if (active) return;
   active = true;
   try {
     const token = randomUUID();
     const job = await claimMaterialJob(token);
-    if (job) await processJob(job, token);
+    if (job) await processJob(job, token, invocationBudgetMs);
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;

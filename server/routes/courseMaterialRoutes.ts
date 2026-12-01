@@ -4,7 +4,7 @@ import { getCourseRepository, getCourseWriteRepository, getCourseIdForMaterial, 
 import { getSmaUnitIdForMaterial } from "../sma/invalidation";
 import { enqueueMaterialJob, submitMaterialJob } from "../persistence/lessonMaterialJobRepository";
 import { studyPackageRuntimeCache, findLesson, invalidateSmaExamAfterUnitChange } from "./courseStudySupport";
-import { runNextMaterialJob } from "../study/lessonMaterialWorker";
+import { wakeMaterialQueue } from "../study/materialQueueDelivery";
 import { sendMaterialJobStatus } from "./lessonMaterialJobStatus";
 
 const router = Router();
@@ -36,7 +36,7 @@ router.post("/lessons/:lessonId/materials", async (req, res) => {
     if (material.duplicate) {
       return res.status(409).json({ error: "DUPLICATE_MATERIAL", existingMaterialId: material.material_id });
     }
-    void runNextMaterialJob();
+    await wakeMaterialQueue(lessonId, material.material_id);
     return res.status(202).json({ materialId: material.material_id, state: "queued" });
   } catch {
     return res.status(500).json({ error: "No se pudo guardar el TXT para procesarlo." });
@@ -48,7 +48,7 @@ router.post("/lessons/:lessonId/materials/:materialId/retry", async (req, res) =
   try {
     const state = await enqueueMaterialJob(lessonId, materialId, true);
     if (!state) return res.status(404).json({ error: "Material no encontrado en esta lección." });
-    void runNextMaterialJob();
+    if (state === "queued") await wakeMaterialQueue(lessonId, materialId);
     return res.status(202).json({ materialId, state });
   } catch {
     return res.status(500).json({ error: "No se pudo reanudar el procesamiento.", materialId, retryable: true });

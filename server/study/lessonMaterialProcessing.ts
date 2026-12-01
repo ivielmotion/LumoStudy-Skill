@@ -120,6 +120,9 @@ export async function processSavedLessonMaterial(
       stage: studyPackage.status === "ready" ? "complete" : "activities"
     };
   } catch (error) {
+    if (!knowledgeSaved && error instanceof Error && error.name === "TimeoutError" && signal.aborted) {
+      throw new LessonMaterialProcessingError(stage, id, error);
+    }
     if (!knowledgeSaved) {
       try {
         // Un commit confirmado en la base prevalece si se perdió su respuesta HTTP.

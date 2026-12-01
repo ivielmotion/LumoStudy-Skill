@@ -2,14 +2,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
-import courseRoutes from "./server/routes/courseRoutes";
-import aiConfigRoutes from "./server/routes/aiConfigRoutes";
-import reviewRoutes from "./server/routes/reviewRoutes";
-import smaExamRoutes from "./server/sma/routes";
-import smaNextRoutes from "./server/smaNext/routes";
-import documentProcessingRoutes from "./server/routes/documentProcessingRoutes";
-import tutorRoutes from "./server/routes/tutorRoutes";
-import lessonAnalysisTestRoutes from "./server/routes/lessonAnalysisTestRoutes";
+import { createLumoStudyApp } from "./server/http/lumoStudyApp";
 import { getCourseRepository, getPersistenceMode } from "./server/persistence/persistenceGateway";
 import { resolveServerPort } from "./server/config/serverPort";
 import { startLessonMaterialWorker } from "./server/study/lessonMaterialWorker";
@@ -23,25 +16,7 @@ getPersistenceMode();
 getCourseRepository();
 
 const PORT = resolveServerPort();
-const app = express();
-
-// Middleware for parsing JSON for TXT, including older clients that send base64
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
-app.use("/api", courseRoutes);
-app.use("/api", aiConfigRoutes);
-app.use("/api", reviewRoutes);
-app.use("/api", smaExamRoutes);
-app.use("/api", smaNextRoutes);
-
-// Healthcheck
-app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
-});
-
-app.use("/api", documentProcessingRoutes);
-app.use("/api", tutorRoutes);
-app.use("/api", lessonAnalysisTestRoutes);
+const app = createLumoStudyApp();
 
 // Start Express Server with Vite Dev Server / Prod Fallback
 async function startServer() {

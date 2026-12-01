@@ -6,7 +6,7 @@ import { CourseMutex } from "../data/coursePersistenceLock";
 import { getCourseRepository, getCourseWriteRepository } from "../persistence/persistenceGateway";
 import { studyPackageRuntimeCache, resolveCourseIdForLesson, getSrsPriorityLessonKnowledgeItemIds, getLessonContextAndFingerprint, isStudyPackageFreshForMaterials } from "./courseStudySupport";
 import { enqueueMaterialJob, requeueCompletedMaterialJob } from "../persistence/lessonMaterialJobRepository";
-import { runNextMaterialJob } from "../study/lessonMaterialWorker";
+import { wakeMaterialQueue } from "../study/materialQueueDelivery";
 import { createAndSaveStudySession } from "../study/lessonStudySession";
 
 const router = Router();
@@ -85,7 +85,7 @@ router.post("/lessons/:lessonId/study-package/generate", async (req, res) => {
     const state = await enqueueMaterialJob(lessonId, material.id, true);
     if (!state) return res.status(404).json({ error: "El material ya no está disponible." });
     if (state === "complete") await requeueCompletedMaterialJob(lessonId, material.id);
-    void runNextMaterialJob();
+    if (state === "queued" || state === "complete") await wakeMaterialQueue(lessonId, material.id);
     return res.status(202).json({ materialId: material.id, state: state === "complete" ? "queued" : state });
   } catch (err: any) {
     console.error("Error en POST /study-package/generate:", err);
