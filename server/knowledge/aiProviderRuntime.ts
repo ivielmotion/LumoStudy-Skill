@@ -1,0 +1,91 @@
+import { getActiveModel } from "./modelConfig";
+
+export interface StructuredGenerationOptions {
+  prompt: string;
+  systemInstruction?: string;
+  schema?: object;
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}
+
+export class AIProviderRequestError extends Error {
+  constructor(message: string, public readonly status?: number, public readonly invalidOutput = false, public readonly outputTruncated = false) {
+    super(message);
+    this.name = "AIProviderRequestError";
+  }
+}
+
+// USD per million tokens. Applies to every route for the pinned model.
+const maxPrice = { prompt: 0.06, completion: 0.30 };
+const defaultMaxTokens = 8192;
+const hardMaxTokens = 16384;
+
+interface OpenRouterResponse {
+  id?: string;
+  usage?: { total_tokens?: number; cost?: number };
+  error?: { code?: number };
+  choices?: Array<{ finish_reason?: string; message?: { content?: unknown } }>;
+}
+
+export async function generateStructuredJson(options: StructuredGenerationOptions): Promise<string> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!apiKey) throw new Error("OPENROUTER_API_KEY no configurada.");
+
+  const timeout = AbortSignal.timeout(120_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "LumoStudy Skill"
+    },
+    body: JSON.stringify({
+      model: getActiveModel(),
+      messages: [
+        ...(options.systemInstruction ? [{ role: "system", content: options.systemInstruction }] : []),
+        { role: "user", content: options.prompt }
+      ],
+      temperature: options.temperature ?? 0.1,
+      max_tokens: Math.min(options.maxTokens ?? defaultMaxTokens, hardMaxTokens),
+      stream: false,
+      provider: { require_parameters: true, max_price: maxPrice },
+      reasoning: { effort: "low", exclude: true },
+      ...(options.schema ? {
+        response_format: {
+          type: "json_schema",
+          json_schema: { name: "lumostudy_response", strict: false, schema: options.schema }
+        }
+      } : {})
+    }),
+    signal
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new AIProviderRequestError(`OpenRouter rechazó la solicitud (${response.status}).`, response.status);
+  }
+
+  let data: OpenRouterResponse;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    throw new AIProviderRequestError("OpenRouter devolvió una respuesta inválida.", undefined, true);
+  }
+  if (data?.id && data.usage) {
+    console.info("[OpenRouter] Uso confirmado", { id: data.id, tokens: data.usage.total_tokens, costUsd: data.usage.cost });
+  }
+  if (data?.error) {
+    const status = typeof data.error.code === "number" ? data.error.code : undefined;
+    throw new AIProviderRequestError("OpenRouter informó un error durante la generación.", status);
+  }
+  const choice = data?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new AIProviderRequestError("OpenRouter alcanzó el límite de salida antes de completar la respuesta.", undefined, true, true);
+  }
+  if (typeof choice?.message?.content !== "string" || !choice.message.content.trim()) {
+    throw new AIProviderRequestError("OpenRouter devolvió una respuesta vacía.", undefined, true);
+  }
+  return choice.message.content;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix LumoStudy AI - Final",
+  "description": "Plataforma de estudio activo y neuro-aprendizaje gamificado estilo Lumosity \u0026 StudyFetch. Genera guías, flashcards, quizzes adaptativos, juegos de evocación y tutoría Socrática con citas desde documentos TXT y PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
