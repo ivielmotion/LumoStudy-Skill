@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createLessonAnalysisCheckpoint, type SavedAnalysisSteps } from "../knowledge/lessonAnalysisCheckpoint";
 import { AIProviderRequestError } from "../knowledge/aiProviderRuntime";
 import type {
   CourseKnowledge,
@@ -141,6 +142,36 @@ async function run() {
   assert.equal(new Set(Object.values(batched.design?.groupByKnowledgeItemId ?? {}).map(group => group.id)).size, 4);
 
   const attemptedFormats: string[] = [];
+
+  const fineGrained = denseItems.slice(0, 9);
+  const stored: SavedAnalysisSteps = {};
+  let designCalls = 0;
+  const truncatingProvider = { async analyze(text: string, _system: string, schema: any) {
+    if (schema.properties.demotions) return JSON.stringify({ demotions: [] });
+    designCalls++;
+    const aliases = [...text.matchAll(/^Alias: (K\d+)$/gm)].map(match => match[1]);
+    if (aliases.length > 4) {
+      throw new AIProviderRequestError("Respuesta cortada", undefined, true, true);
+    }
+    return JSON.stringify({
+      groups: [{ title: "Tema", summary: "Organización de conceptos." }],
+      items: aliases.map(id => ({ id, role: "essential", group: 0, targets: [] }))
+    });
+  } };
+  for (let execution = 0; execution < 2; execution++) {
+    const checkpoint = createLessonAnalysisCheckpoint(
+      { ...stored }, async steps => { Object.assign(stored, steps); }, new AbortController().signal
+    );
+    const result = await generateStudyLearningDesign(truncatingProvider, fineGrained, new Map(), undefined, checkpoint);
+    assert.deepEqual(result.design?.essentialKnowledgeItemIds, fineGrained.map(item => item.id),
+      "Una respuesta cortada debe dividirse sin perder elementos.");
+    if (execution === 0) {
+      assert.ok(designCalls > 0);
+      designCalls = 0;
+    } else {
+      assert.equal(designCalls, 0, "La siguiente ejecución debe reutilizar los bloques guardados.");
+    }
+  }
   const recovered = await generateStudyLearningDesign({ async analyze(_text, _system, schema) {
     if (schema.properties.demotions) return JSON.stringify({ demotions: [] });
     if (schema.properties.essentialAliases) {

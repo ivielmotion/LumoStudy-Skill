@@ -1,5 +1,7 @@
 import crypto from "crypto";
-import { designLessonInGroups } from "./designLessonInGroups";
+import { designLessonInGroups, type GroupDesignResult } from "./designLessonInGroups";
+import type { LessonAnalysisCheckpoint } from "../knowledge/lessonAnalysisCheckpoint";
+import { getActiveModel } from "../knowledge/modelConfig";
 import { Type } from "../knowledge/aiJsonSchema";
 import type { AIProvider } from "../knowledge/lessonAnalyzer";
 import { AIProviderRequestError } from "../knowledge/aiProviderRuntime";
@@ -322,13 +324,20 @@ ${formatted}
 Devuelve exclusivamente el JSON válido sin markdown ni explicaciones adicionales.`;
 }
 
+class InvalidLearningDesignResponse extends Error {
+  constructor(readonly errors: string[]) {
+    super("La organización pedagógica recibida no es válida.");
+  }
+}
+
 async function designLesson(
   provider: AIProvider,
   knowledgeItems: KnowledgeItem[],
   existingSupportTargets: Map<string, string[]>,
   signal?: AbortSignal,
-  compact = false
-): Promise<{ design?: ValidatedStudyLearningDesign; errors: string[] }> {
+  compact = false,
+  checkpoint?: LessonAnalysisCheckpoint
+): Promise<GroupDesignResult> {
   const aliasToKnowledgeItemId: Record<string, string> = {};
   const reverseAliases: Record<string, string> = {};
   knowledgeItems.forEach((item, index) => {
@@ -337,31 +346,49 @@ async function designLesson(
     reverseAliases[item.id] = alias;
   });
   const prompt = buildStudyLearningDesignPrompt(knowledgeItems, reverseAliases, existingSupportTargets);
+  const itemIds = knowledgeItems.map(item => item.id);
   let errors: string[] = [];
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const raw = await provider.analyze(
-        prompt + (attempt > 0 ? `\n\nCorrige estos errores del intento anterior:\n${errors.slice(0, 12).join("\n")}` : ""),
-        compact ? studyLearningDesignSystemInstruction + "\n\n" + compactLearningDesignInstruction : studyLearningDesignSystemInstruction,
-        compact ? compactLearningDesignSchema : studyLearningDesignResponseSchema,
-        signal,
-        compact ? { maxTokens: 12_288, temperature: 0 } : undefined
-      );
-      const parsed = parseStudyLearningDesignAIResponse(raw, compact);
-      const validation = validateAndTranslateStudyLearningDesign(
-        parsed,
-        knowledgeItems,
-        aliasToKnowledgeItemId
-      );
-      if (validation.design) return validation;
-      errors = validation.errors;
+      const request = prompt + (attempt > 0 ? `\n\nCorrige estos errores del intento anterior:\n${errors.slice(0, 12).join("\n")}` : "");
+      const system = compact
+        ? studyLearningDesignSystemInstruction + "\n\n" + compactLearningDesignInstruction
+        : studyLearningDesignSystemInstruction;
+      const schema = compact ? compactLearningDesignSchema : studyLearningDesignResponseSchema;
+      const options = compact ? { maxTokens: 12_288, temperature: 0 } : undefined;
+      const requestDesign = async () => {
+        try {
+          const raw = await provider.analyze(request, system, schema, signal, options);
+          const parsed = parseStudyLearningDesignAIResponse(raw, compact);
+          const validation = validateAndTranslateStudyLearningDesign(parsed, knowledgeItems, aliasToKnowledgeItemId);
+          if (!validation.design) throw new InvalidLearningDesignResponse(validation.errors);
+          return { validation };
+        } catch (error) {
+          if (error instanceof AIProviderRequestError && error.outputTruncated && knowledgeItems.length > 2) {
+            return { truncated: true as const };
+          }
+          throw error;
+        }
+      };
+      const step = "activities:design:response:" + knowledgeItems[0]?.id + ":" + knowledgeItems.length + ":" + attempt;
+      // Persist successful requests and length cutoffs before attempting a shorter format or the next group.
+      const response = checkpoint
+        ? await checkpoint.run(step, [getActiveModel(), itemIds, request, system, schema, options], requestDesign)
+        : await requestDesign();
+      if (response.truncated) {
+        throw new AIProviderRequestError("OpenRouter alcanzó el límite de salida antes de completar la respuesta.",
+          undefined, true, true);
+      }
+      return response.validation;
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof AIProviderRequestError && !error.invalidOutput) throw error;
-      errors = [error instanceof Error ? error.message : "No se pudo interpretar la organización pedagógica."];
+      errors = error instanceof InvalidLearningDesignResponse
+        ? error.errors
+        : [error instanceof Error ? error.message : "No se pudo interpretar la organización pedagógica."];
       if (error instanceof AIProviderRequestError && error.outputTruncated) {
-        if (compact) break;
+        if (compact) return { errors, outputTruncated: true };
         compact = true;
         errors = [];
         continue;
@@ -377,13 +404,14 @@ export async function generateStudyLearningDesign(
   provider: AIProvider,
   knowledgeItems: KnowledgeItem[],
   existingSupportTargets: Map<string, string[]>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  checkpoint?: LessonAnalysisCheckpoint
 ) {
-  let result = await designLesson(provider, knowledgeItems, existingSupportTargets, signal, knowledgeItems.length >= 20);
+  let result = await designLesson(provider, knowledgeItems, existingSupportTargets, signal, knowledgeItems.length >= 20, checkpoint);
   if (!result.design && knowledgeItems.length > 8) {
     console.warn("[StudyPackage] Reanudando organización pedagógica por grupos", { concepts: knowledgeItems.length });
     result = await designLessonInGroups(knowledgeItems,
-      items => designLesson(provider, items, existingSupportTargets, signal, true), existingSupportTargets);
+      items => designLesson(provider, items, existingSupportTargets, signal, true, checkpoint), existingSupportTargets);
   }
   if (result.design) {
     result.design = await refineLearningObjectives(provider, knowledgeItems, result.design, existingSupportTargets, signal);

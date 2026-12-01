@@ -581,7 +581,7 @@ export class StudyPackageGenerator {
     // de estudio. La extracción sigue siendo exhaustiva, pero solo los essential
     // generan dominio, actividades y SRS independientes.
     const designLesson = async () => {
-      const result = await generateStudyLearningDesign(this.provider, knowledgeItems, supportTargetMap, signal);
+      const result = await generateStudyLearningDesign(this.provider, knowledgeItems, supportTargetMap, signal, checkpoint);
       if (!result.design) throw new Error(result.errors.join(" | "));
       return result.design;
     };
